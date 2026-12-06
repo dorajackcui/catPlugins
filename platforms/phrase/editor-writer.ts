@@ -2,7 +2,8 @@ import { runtimeSendMessage } from '../../shared/chrome-api.ts';
 import type {
   ApiResponse,
   BackgroundRequest,
-  DebuggerInputOperation
+  DebuggerInputOperation,
+  DebuggerInputPoint
 } from '../../shared/message-types.ts';
 import { delay, normalizeText } from '../../shared/utils.ts';
 import {
@@ -23,6 +24,11 @@ const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 interface ResolvedPhraseTarget {
   resolve(): HTMLElement | null;
   read(target: HTMLElement): PhraseCellContent | null;
+}
+
+interface FocusedPhraseTarget {
+  target: HTMLElement;
+  clickPoint: DebuggerInputPoint;
 }
 
 type PhraseInputAction =
@@ -55,7 +61,8 @@ export class PhraseEditorWriter {
       : [{ type: 'text', text }];
 
     await this.send({ type: 'DEBUGGER_PREPARE' });
-    const target = await this.focusEmptyTarget(row);
+    const focus = await this.focusEmptyTarget(row);
+    const { target } = focus;
     const ownsRow = () => row.resolve() === target;
     const parts = plan?.parts ?? [];
     for (const [index, action] of actions.entries()) {
@@ -69,7 +76,7 @@ export class PhraseEditorWriter {
           });
         };
         if (!await hasPrefix(index)) throw new Error('Could not verify the native Phrase tag to copy.');
-        await this.repeatTag(target, valid, action.distance);
+        await this.repeatTag(focus, valid, action.distance);
         if (!await hasPrefix(index + 1)) throw new Error('Could not confirm the copied Phrase tag in the target.');
       } else if (action.type === 'insertNextTag') {
         const doc = target.ownerDocument;
@@ -77,9 +84,9 @@ export class PhraseEditorWriter {
           doc.querySelector<HTMLElement>(INSERT_TAG_BUTTON_FALLBACK);
         if (!button) throw new Error('Phrase insert tag button was not found.');
         const point = this.getHitPoint(button);
-        await this.runFocused(target, valid, [{ type: 'click', ...point }], button);
+        await this.runFocused(focus, valid, [{ type: 'click', ...point }], button);
       } else {
-        await this.runFocused(target, valid, [action]);
+        await this.runFocused(focus, valid, [action]);
       }
     }
 
@@ -107,7 +114,7 @@ export class PhraseEditorWriter {
     return false;
   }
 
-  private async focusEmptyTarget(row: ResolvedPhraseTarget): Promise<HTMLElement> {
+  private async focusEmptyTarget(row: ResolvedPhraseTarget): Promise<FocusedPhraseTarget> {
     const resolveEmpty = () => {
       const target = row.resolve();
       if (!target || !isEmptyPhraseCell(row.read(target))) {
@@ -119,19 +126,20 @@ export class PhraseEditorWriter {
       resolveEmpty().scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
       await this.services.wait(20);
       const target = resolveEmpty();
+      const clickPoint = this.getHitPoint(target);
       await this.send({
         type: 'DEBUGGER_INPUT_SEQUENCE',
-        payload: { ...this.getHitPoint(target), operations: [{ type: 'wait', milliseconds: 30 }] }
+        payload: { ...clickPoint, operations: [{ type: 'wait', milliseconds: 30 }] }
       });
       if (await this.waitForTarget(() => resolveEmpty() === target && this.getFocusedInput(target) !== null)) {
-        return target;
+        return { target, clickPoint };
       }
     }
     throw new Error('The requested Phrase target did not receive editing focus.');
   }
 
   private async runFocused(
-    target: HTMLElement,
+    { target, clickPoint }: FocusedPhraseTarget,
     valid: () => boolean,
     operations: DebuggerInputOperation[],
     button?: HTMLElement
@@ -156,7 +164,8 @@ export class PhraseEditorWriter {
     try {
       await this.send({
         type: 'DEBUGGER_INPUT_SEQUENCE',
-        payload: { alreadyFocused: true, operations }
+        // A background worker still running during an unpacked update may validate coordinates.
+        payload: { ...clickPoint, alreadyFocused: true, operations }
       });
       if (blocked) throw new Error('The active Phrase target changed at the moment of input.');
       this.requireFocusedInput(target, () => target.isConnected);
@@ -165,10 +174,11 @@ export class PhraseEditorWriter {
     }
   }
 
-  private async repeatTag(target: HTMLElement, valid: () => boolean, distance: number): Promise<void> {
+  private async repeatTag(focus: FocusedPhraseTarget, valid: () => boolean, distance: number): Promise<void> {
+    const { target } = focus;
     const select: DebuggerInputOperation[] = distance ? [{ type: 'moveLeft', count: distance }] : [];
     select.push({ type: 'selectLeft' });
-    await this.runFocused(target, valid, select);
+    await this.runFocused(focus, valid, select);
 
     // Let the editor serialize its own selected chip without changing the system clipboard.
     const clipboardData = new DataTransfer();
@@ -176,7 +186,7 @@ export class PhraseEditorWriter {
     input.dispatchEvent(new ClipboardEvent('copy', { clipboardData, bubbles: true, cancelable: true }));
     if (clipboardData.types.length === 0) throw new Error('Phrase did not copy the selected native tag.');
 
-    await this.runFocused(target, valid, [{ type: 'moveRight', count: distance + 1 }]);
+    await this.runFocused(focus, valid, [{ type: 'moveRight', count: distance + 1 }]);
     this.requireFocusedInput(target, valid).dispatchEvent(new ClipboardEvent('paste', {
       clipboardData, bubbles: true, cancelable: true
     }));
@@ -194,7 +204,7 @@ export class PhraseEditorWriter {
     return input;
   }
 
-  private getHitPoint(element: HTMLElement): { x: number; y: number } {
+  private getHitPoint(element: HTMLElement): DebuggerInputPoint {
     const rect = element.getBoundingClientRect();
     const x = rect.left + rect.width / 2;
     const y = rect.top + rect.height / 2;

@@ -122,8 +122,13 @@ export type DebuggerInputOperation =
       type: 'undo';
     };
 
+export interface DebuggerInputPoint {
+  x: number;
+  y: number;
+}
+
 export type DebuggerInputSequence = { operations: DebuggerInputOperation[] } & (
-  | { x: number; y: number; alreadyFocused?: never }
+  | (DebuggerInputPoint & { alreadyFocused?: true })
   | { alreadyFocused: true }
 );
 

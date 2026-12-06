@@ -5,7 +5,7 @@ import type { PhraseCellContent } from '../domain/phrase-marker-fill.ts';
 import { PhraseEditorWriter } from '../platforms/phrase/editor-writer.ts';
 import type { BackgroundRequest } from '../shared/message-types.ts';
 
-function createHarness(t: TestContext) {
+function createHarness(t: TestContext, requiresSequenceCoordinates = false) {
   const previousHTMLElement = globalThis.HTMLElement;
   const doc = Object.assign(new EventTarget(), { activeElement: null as Cell | null });
   class Cell {
@@ -41,7 +41,13 @@ function createHarness(t: TestContext) {
   const writer = new PhraseEditorWriter({
     sendMessage: async request => {
       messages.push(request);
-      if (request.type === 'DEBUGGER_INPUT_SEQUENCE' && !request.payload.alreadyFocused) doc.activeElement = input;
+      if (request.type === 'DEBUGGER_INPUT_SEQUENCE') {
+        const { payload } = request;
+        if (requiresSequenceCoordinates && (!('x' in payload) || !Number.isFinite(payload.x) || !Number.isFinite(payload.y))) {
+          return { ok: false, error: 'Invalid trusted sequence payload.' };
+        }
+        if (!payload.alreadyFocused) doc.activeElement = input;
+      }
       state.onRequest(request);
       return state.error ? { ok: false, error: state.error } : { ok: true, data: null };
     },
@@ -54,13 +60,14 @@ function createHarness(t: TestContext) {
   return { doc, button, writer, row, state, waits, messages };
 }
 
+const TARGET_POINT = { x: 60, y: 40 };
 const FOCUS_REQUEST = {
   type: 'DEBUGGER_INPUT_SEQUENCE',
-  payload: { x: 60, y: 40, operations: [{ type: 'wait', milliseconds: 30 }] }
+  payload: { ...TARGET_POINT, operations: [{ type: 'wait', milliseconds: 30 }] }
 };
 
-test('PhraseEditorWriter sends literal placeholder text through the verified native input', async t => {
-  const { writer, row, state, messages } = createHarness(t);
+test('PhraseEditorWriter sends verified focus coordinates with text for an already running background', async t => {
+  const { writer, row, state, messages } = createHarness(t, true);
   const text = 'Bonjour {1}';
   state.onRequest = request => {
     if (request.type === 'DEBUGGER_INPUT_SEQUENCE' && request.payload.alreadyFocused) {
@@ -71,7 +78,7 @@ test('PhraseEditorWriter sends literal placeholder text through the verified nat
   assert.equal(await writer.write(row, text), true);
   assert.deepEqual(messages, [
     { type: 'DEBUGGER_PREPARE' }, FOCUS_REQUEST,
-    { type: 'DEBUGGER_INPUT_SEQUENCE', payload: { alreadyFocused: true, operations: [{ type: 'text', text }] } }
+    { type: 'DEBUGGER_INPUT_SEQUENCE', payload: { ...TARGET_POINT, alreadyFocused: true, operations: [{ type: 'text', text }] } }
   ]);
 });
 
@@ -101,7 +108,7 @@ test('PhraseEditorWriter inserts a reordered marker by ID and preserves the rema
     ...[
       { type: 'phraseTag', id: 2 }, { type: 'text', text: '×' },
       { type: 'click', x: 220, y: 110 }, { type: 'click', x: 220, y: 110 }
-    ].map(operation => ({ type: 'DEBUGGER_INPUT_SEQUENCE', payload: { alreadyFocused: true, operations: [operation] } }))
+    ].map(operation => ({ type: 'DEBUGGER_INPUT_SEQUENCE', payload: { ...TARGET_POINT, alreadyFocused: true, operations: [operation] } }))
   ]);
 });
 

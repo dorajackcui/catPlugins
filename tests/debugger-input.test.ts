@@ -235,13 +235,15 @@ test('DebuggerInputController dispatches memoQ marker navigation without global 
 });
 
 test('DebuggerInputController dispatches a Phrase numbered tag in the focused input with Ctrl and Alt', async () => {
-  const harness = createHarness();
-  await harness.controller.runSequence(13, { alreadyFocused: true, operations: [{ type: 'phraseTag', id: 2 }] });
-  assert.deepEqual(harness.commands.map(({ method, params }) => ({ method, params })),
-    ['rawKeyDown', 'keyUp'].map(type => ({
-      method: 'Input.dispatchKeyEvent',
-      params: { type, modifiers: 3, key: '2', code: 'Digit2', windowsVirtualKeyCode: 50, nativeVirtualKeyCode: 50 }
-    })));
+  for (const point of [{}, { x: 60, y: 40 }]) {
+    const harness = createHarness();
+    await harness.controller.runSequence(13, { ...point, alreadyFocused: true, operations: [{ type: 'phraseTag', id: 2 }] });
+    assert.deepEqual(harness.commands.map(({ method, params }) => ({ method, params })),
+      ['rawKeyDown', 'keyUp'].map(type => ({
+        method: 'Input.dispatchKeyEvent',
+        params: { type, modifiers: 3, key: '2', code: 'Digit2', windowsVirtualKeyCode: 50, nativeVirtualKeyCode: 50 }
+      })));
+  }
 });
 
 test('DebuggerInputController keeps four consecutive marker sequences on their own segment coordinates', async () => {
