@@ -62,6 +62,22 @@ test('parseExcelBuffer preserves non-breaking spaces in raw source and target te
   assert.equal(parsed.entries[0]?.targetRaw, 'Bonjour\u00A0le monde');
 });
 
+test('ordinary Excel imports preserve cell-edge line breaks for Phrase fill', () => {
+  const target = '\nBonjour\n\nle monde\n';
+  const workbook = xlsxUtils.book_new();
+  xlsxUtils.book_append_sheet(workbook, xlsxUtils.aoa_to_sheet([
+    ['source', 'target'],
+    ['Hello world', target]
+  ]), 'Sheet1');
+  const { entries } = parseExcelBuffer(write(workbook, { bookType: 'xlsx', type: 'array' }), 'lines.xlsx');
+  assert.equal(entries[0]?.targetRaw, 'Bonjour\n\nle monde');
+  const segment: PageSegment = {
+    domId: 'phrase-1', sourceRaw: 'Hello world', sourceNormalized: 'Hello world',
+    occurrenceIndex: 1, targetRaw: '', isEmptyTarget: true, placeholderTokens: [], platform: 'phrase'
+  };
+  assert.equal(classifySegment(createEntryLookup(entries), segment).item.translation, target);
+});
+
 test('parseExcelBuffer reads exported memoQ row numbers and occurrence indexes', () => {
   const workbook = xlsxUtils.book_new();
   const worksheet = xlsxUtils.aoa_to_sheet([

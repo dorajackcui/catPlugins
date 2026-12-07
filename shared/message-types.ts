@@ -96,6 +96,9 @@ export type DebuggerInputOperation =
       id: number;
     }
   | {
+      type: 'phraseLineBreak';
+    }
+  | {
       type: 'wait';
       milliseconds: number;
     }

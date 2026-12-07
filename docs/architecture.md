@@ -205,6 +205,8 @@ Preview and Fill check the document row number and source text when the workbook
 
 Export keeps the original labels in the source and target cells. For an existing target in a tagged row, a hidden column records the native marker IDs and positions. Reimport uses that metadata when the target text is the same and each marker still exists in the matching source row. Editing the target cell uses the same source-label matching as a regular upload.
 
+Ordinary Excel line breaks align with the source's remaining native and plain breaks by position. A chip is used only when that position corresponds to an observed source break chip. Ambiguous positions are reported before writing. The writer inserts plain breaks through the editor's line break command and preserves their positions during confirmation.
+
 All native rows use the same writer. It re-resolves the source row and verifies the empty target before the trusted focus click. Input is allowed only while the intended target owns the active editor input. The writer uses the insert-tag button for the next available source chip and the numbered shortcut to select a different chip. It can omit unused chips and copy an already inserted chip through the editor's clipboard events. An ambiguous label with several source IDs or an unsupported first insertion stops before entering text. Confirmation checks target text and all native chips at their expected positions.
 
 Phrase DOM changes should be contained in the reader or writer rather than adding selectors to the

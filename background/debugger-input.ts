@@ -25,6 +25,12 @@ const CONTROL_KEY: DebuggerKeyDescriptor = {
   windowsVirtualKeyCode: 17,
   nativeVirtualKeyCode: 17
 };
+const ENTER_KEY: DebuggerKeyDescriptor = {
+  key: 'Enter',
+  code: 'Enter',
+  windowsVirtualKeyCode: 13,
+  nativeVirtualKeyCode: 13
+};
 const ARROW_RIGHT_KEY: DebuggerKeyDescriptor = {
   key: 'ArrowRight',
   code: 'ArrowRight',
@@ -191,6 +197,11 @@ export class DebuggerInputController {
 
     if (operation.type === 'key') {
       await this.dispatchKey(target, F9_KEY);
+      return;
+    }
+
+    if (operation.type === 'phraseLineBreak') {
+      await this.dispatchKey(target, ENTER_KEY, SHIFT_MODIFIER);
       return;
     }
 

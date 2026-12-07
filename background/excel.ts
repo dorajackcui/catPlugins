@@ -141,7 +141,9 @@ export function parseExcelBuffer(
 
   dataRows.forEach(({ rowNumber: excelRowIndex, values }) => {
     const sourceRaw = readCellText(values[sourceIndex]);
-    const targetRaw = readCellText(values[targetIndex]);
+    const targetCell = toText(values[targetIndex]);
+    const targetRaw = readCellText(targetCell);
+    const phraseTargetRaw = targetCell.replace(/^[\t ]+|[\t ]+$/g, '');
     const originalSource = originalSourceIndex >= 0 ? toText(values[originalSourceIndex]) : '';
     const exportedRowNumber =
       rowNumberIndex >= 0
@@ -169,6 +171,7 @@ export function parseExcelBuffer(
       ...(exportedRowNumber && numberedExport ? { matchMemoqRowOnly: true } : {}),
       ...(originalSource ? { originalSource } : {}),
       ...(phraseExportedTarget ? { phraseExportedTarget } : {}),
+      ...(!numberedExport && phraseTargetRaw !== targetRaw ? { phraseTargetRaw } : {}),
       sourceRaw,
       sourceNormalized,
       targetRaw,

@@ -18,7 +18,7 @@ import {
 } from './memoq-markup.ts';
 import { prepareMemoqTranslation, type MemoqMarkerFillPlan } from './memoq-marker-fill.ts';
 import { preparePhraseTranslation, type PhraseMarkerFillPlan } from './phrase-marker-fill.ts';
-import { PhraseSourceLookup } from './phrase-source-matching.ts';
+import { PhraseSourceLookup, phraseTargetText } from './phrase-source-matching.ts';
 import { normalizeText } from '../shared/utils.ts';
 
 interface TranslationLookup {
@@ -95,7 +95,8 @@ export function classifySegment(
     return { item: { ...segment, status: 'unmatched', reason } };
   }
 
-  const matched = { ...segment, translation: entry.targetRaw, excelRowIndex: entry.rowIndex };
+  const target = segment.platform === 'phrase' ? phraseTargetText(entry) : entry.targetRaw;
+  const matched = { ...segment, translation: target, excelRowIndex: entry.rowIndex };
   if (!segment.isEmptyTarget && segment.platform !== 'gientrans') {
     return { item: { ...matched, status: 'alreadyTranslated', reason: 'Segment already has a translation.' } };
   }
@@ -107,12 +108,12 @@ export function classifySegment(
   }
   if (segment.platform === 'phrase' && segment.phraseSourceMarkers?.length) {
     const prepared = preparePhraseTranslation(
-      segment.sourceRaw, segment.phraseSourceMarkers, entry.targetRaw, validatePlaceholders, entry.phraseExportedTarget
+      segment.sourceRaw, segment.phraseSourceMarkers, target, validatePlaceholders, entry.phraseExportedTarget
     );
     if (!prepared.ok) return { item: { ...matched, status: 'placeholderError', reason: prepared.reason } };
     return { item: { ...matched, status: 'ready' }, phraseMarkerFillPlan: prepared.plan };
   }
-  if (validatePlaceholders && !placeholdersMatch(segment.sourceRaw, entry.targetRaw, segment.platform, segment.placeholderTokens)) {
+  if (validatePlaceholders && !placeholdersMatch(segment.sourceRaw, target, segment.platform, segment.placeholderTokens)) {
     return { item: { ...matched, status: 'placeholderError', reason: 'Placeholder mismatch between source and translation.' } };
   }
   return { item: { ...matched, status: 'ready' } };

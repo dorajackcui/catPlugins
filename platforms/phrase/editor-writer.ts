@@ -5,7 +5,8 @@ import type {
   DebuggerInputOperation,
   DebuggerInputPoint
 } from '../../shared/message-types.ts';
-import { delay, normalizeText } from '../../shared/utils.ts';
+import { delay } from '../../shared/utils.ts';
+import { normalizePhraseLineEndings, normalizePhraseTextWithLineBreaks } from '../../domain/phrase-line-breaks.ts';
 import {
   isEmptyPhraseCell,
   phraseTargetMatches,
@@ -85,18 +86,28 @@ export class PhraseEditorWriter {
         if (!button) throw new Error('Phrase insert tag button was not found.');
         const point = this.getHitPoint(button);
         await this.runFocused(focus, valid, [{ type: 'click', ...point }], button);
+      } else if (action.type === 'text') {
+        let check = valid;
+        for (const part of normalizePhraseLineEndings(action.text).split(/(\n)/)) {
+          if (!part) continue;
+          const operation: DebuggerInputOperation = part === '\n'
+            ? { type: 'phraseLineBreak' }
+            : { type: 'text', text: part };
+          await this.runFocused(focus, check, [operation]);
+          check = ownsRow;
+        }
       } else {
         await this.runFocused(focus, valid, [action]);
       }
     }
 
-    const expectedText = normalizeText(text);
+    const expectedText = normalizePhraseTextWithLineBreaks(text);
     return this.waitForTarget(() => {
       const current = row.resolve();
       const actual = current && row.read(current);
       if (!actual) return false;
       return plan ? phraseTargetMatches(actual, parts)
-        : actual.markers.length === 0 && normalizeText(actual.text) === expectedText;
+        : actual.markers.length === 0 && normalizePhraseTextWithLineBreaks(actual.text) === expectedText;
     });
   }
 
@@ -227,7 +238,7 @@ function buildMarkerActions(plan: PhraseMarkerFillPlan): PhraseInputAction[] {
   let caret = 0;
   return plan.parts.map((part) => {
     if (part.type === 'text') {
-      caret += Array.from(GRAPHEMES.segment(part.value)).length;
+      caret += Array.from(GRAPHEMES.segment(normalizePhraseLineEndings(part.value))).length;
       return { type: 'text', text: part.value };
     }
 

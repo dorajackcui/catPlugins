@@ -26,6 +26,7 @@ import {
 
 const EXPORT_SCAN_MAX_PASSES = 1200;
 const EXPORT_SCAN_MAX_SEGMENTS = 10000;
+const PHRASE_FILL_SCAN_LIMIT = 10_000;
 
 export interface BackgroundRunCoordinatorPort
   extends BackgroundEditorSessionPort,
@@ -182,6 +183,10 @@ export class BackgroundRunCoordinator {
             entries: state.translationEntries,
             fillOptions,
             plannedFillCount,
+            ...(editorPlatform === 'phrase' && {
+              maxPasses: PHRASE_FILL_SCAN_LIMIT,
+              maxSegments: PHRASE_FILL_SCAN_LIMIT
+            }),
             ...(editorPlatform === 'memoq'
               ? {
                   maxPasses: EXPORT_SCAN_MAX_PASSES,

@@ -246,6 +246,16 @@ test('DebuggerInputController dispatches a Phrase numbered tag in the focused in
   }
 });
 
+test('DebuggerInputController uses Shift+Enter for a focused Phrase line break', async () => {
+  const harness = createHarness();
+  await harness.controller.runSequence(13, { alreadyFocused: true, operations: [{ type: 'phraseLineBreak' }] });
+  assert.deepEqual(harness.commands.map(({ method, params }) => ({ method, params })),
+    ['rawKeyDown', 'keyUp'].map(type => ({
+      method: 'Input.dispatchKeyEvent',
+      params: { type, modifiers: 8, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 }
+    })));
+});
+
 test('DebuggerInputController keeps four consecutive marker sequences on their own segment coordinates', async () => {
   const harness = createHarness();
 

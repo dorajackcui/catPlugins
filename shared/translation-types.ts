@@ -5,6 +5,8 @@ export interface TranslationEntry {
   matchMemoqRowOnly?: true;
   originalSource?: string;
   phraseExportedTarget?: PhraseExportedTarget;
+  /** Keeps cell-edge line breaks for Phrase when ordinary import trims the target. */
+  phraseTargetRaw?: string;
   sourceRaw: string;
   sourceNormalized: string;
   targetRaw: string;

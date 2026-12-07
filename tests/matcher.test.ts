@@ -710,6 +710,58 @@ test('Phrase resolves source marker labels to native IDs in workbook target orde
   }, parts), false);
 });
 
+test('Phrase matches an Excel line break to the source chip and preserves the next plain break', () => {
+  const sourceRaw = 'One<br />Two\nThree';
+  const marker = { id: 7, token: '{7}', label: '<br />', offset: 3 };
+  const segment: PageSegment = {
+    domId: 'phrase-line-break', platform: 'phrase', rowNumber: '17',
+    sourceRaw, sourceNormalized: normalizeText(sourceRaw), occurrenceIndex: 1,
+    targetRaw: '', isEmptyTarget: true, placeholderTokens: [], phraseSourceMarkers: [marker]
+  };
+  const excelSource = 'One\r\nTwo\nThree';
+  const entry = {
+    rowIndex: 2, rowNumber: '17', occurrenceIndex: 1,
+    sourceRaw: excelSource, sourceNormalized: normalizeText(excelSource), targetRaw: 'Un\r\nDeux\rTrois'
+  };
+  const { item, phraseMarkerFillPlan } = classifySegment(createEntryLookup([entry]), segment);
+  assert.equal(item.status, 'ready');
+  assert.deepEqual(phraseMarkerFillPlan?.parts, [
+    { type: 'text', value: 'Un' }, { type: 'tag', marker }, { type: 'text', value: 'Deux\rTrois' }
+  ]);
+  const actualMarker = { ...marker, offset: 2 };
+  assert.equal(phraseTargetMatches({
+    text: 'Un<br />Deux\nTrois', markers: [actualMarker]
+  }, phraseMarkerFillPlan!.parts), true);
+  assert.equal(phraseTargetMatches({
+    text: 'Un<br />Deux Trois', markers: [actualMarker]
+  }, phraseMarkerFillPlan!.parts), false);
+
+  const spaceOnlySource = normalizeText(excelSource);
+  const unrelated = createEntryLookup([{ ...entry, sourceRaw: spaceOnlySource }]);
+  assert.equal(classifySegment(unrelated, segment).item.status, 'unmatched');
+  const differentBreakCount = createEntryLookup([{ ...entry, targetRaw: 'Un\nTrois' }]);
+  assert.equal(classifySegment(differentBreakCount, segment).item.status, 'placeholderError');
+});
+
+test('Phrase distinguishes a newline label from a neighboring ordinary line break', () => {
+  const sourceRaw = 'One\r\nTwo';
+  const marker = { id: 1, token: '{1}', label: '\r', offset: 3 };
+  const segment: PageSegment = {
+    domId: 'phrase-native-cr', platform: 'phrase',
+    sourceRaw, sourceNormalized: normalizeText(sourceRaw), occurrenceIndex: 1,
+    targetRaw: '', isEmptyTarget: true, placeholderTokens: [], phraseSourceMarkers: [marker]
+  };
+  const entry = {
+    rowIndex: 2, occurrenceIndex: 1, sourceRaw: 'One\n\nTwo',
+    sourceNormalized: segment.sourceNormalized, targetRaw: 'Un\n\nDeux'
+  };
+  const { item, phraseMarkerFillPlan } = classifySegment(createEntryLookup([entry]), segment);
+  assert.equal(item.status, 'ready');
+  assert.deepEqual(phraseMarkerFillPlan?.parts, [
+    { type: 'text', value: 'Un' }, { type: 'tag', marker }, { type: 'text', value: '\nDeux' }
+  ]);
+});
+
 test('Phrase uses only observed marker spellings, keeping ordinary placeholders as text', () => {
   const source = '第12{number_daysRemaining}天到期，%s';
   const marker = { id: 1, token: '{1}', label: '{number_daysRemaining}', offset: 3 };

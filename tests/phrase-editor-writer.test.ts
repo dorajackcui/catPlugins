@@ -82,6 +82,35 @@ test('PhraseEditorWriter sends verified focus coordinates with text for an alrea
   ]);
 });
 
+test('PhraseEditorWriter inserts ordinary CRLF, LF and CR breaks on the focused target', async t => {
+  const { writer, row, state, messages } = createHarness(t);
+  state.onRequest = request => {
+    if (request.type !== 'DEBUGGER_INPUT_SEQUENCE' || !request.payload.alreadyFocused) return;
+    const [operation] = request.payload.operations;
+    if (operation.type === 'text') state.cell.text += operation.text;
+    if (operation.type === 'phraseLineBreak') state.cell.text += '\n';
+  };
+
+  assert.equal(await writer.write(row, '\r\nOne\n\nTwo\r'), true);
+  assert.equal(state.cell.text, '\nOne\n\nTwo\n');
+  assert.deepEqual(messages.slice(2).map(request =>
+    request.type === 'DEBUGGER_INPUT_SEQUENCE' ? request.payload.operations[0].type : request.type
+  ), ['phraseLineBreak', 'text', 'phraseLineBreak', 'phraseLineBreak', 'text', 'phraseLineBreak']);
+});
+
+test('PhraseEditorWriter rejects a plain break read back as a space', async t => {
+  const { writer, row, state } = createHarness(t);
+  state.onRequest = request => {
+    if (request.type !== 'DEBUGGER_INPUT_SEQUENCE' || !request.payload.alreadyFocused) return;
+    const [operation] = request.payload.operations;
+    if (operation.type === 'text') state.cell.text += operation.text;
+    if (operation.type === 'phraseLineBreak') state.cell.text += ' ';
+  };
+
+  assert.equal(await writer.write(row, 'One\nTwo'), false);
+  assert.equal(state.cell.text, 'One Two');
+});
+
 test('PhraseEditorWriter inserts a reordered marker by ID and preserves the remaining button order', async t => {
   const { writer, row, state, messages } = createHarness(t);
   const first = { id: 1, token: '{1}', label: '{0}', offset: 0 };

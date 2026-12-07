@@ -414,7 +414,32 @@ test('BackgroundRequestHandler keeps memoQ full-scan Fill options and final prog
   );
 });
 
-test('BackgroundRequestHandler keeps non-memoQ Fill on default scan limits', async () => {
+test('BackgroundRequestHandler raises Phrase Fill limits without changing where the scan starts', async () => {
+  const harness = createHarness({
+    state: makeRuntimeState({ translationEntries: [ENTRY], editorPlatform: 'phrase' }),
+    responses: [{
+      ok: true,
+      data: {
+        preview: makePreview(),
+        filledCount: 0,
+        filledDomIds: [],
+        stoppedByAutoStop: false,
+        autoStopAfterFilledCount: null
+      }
+    } satisfies ApiResponse<FillRunResult>]
+  });
+
+  await harness.handler.handle({ type: 'RUN_FILL', payload: { fillOptions: DEFAULT_FILL_OPTIONS } });
+
+  const message = harness.tabMessages[0]?.message as Extract<ContentRequest, { type: 'CONTENT_FILL' }>;
+  assert.equal(message.type, 'CONTENT_FILL');
+  assert.equal(message.payload.editorPlatform, 'phrase');
+  assert.equal(message.payload.maxPasses, 10_000);
+  assert.equal(message.payload.maxSegments, 10_000);
+  assert.equal(message.payload.scanFromTop, undefined);
+});
+
+test('BackgroundRequestHandler keeps GientTrans Fill on default scan limits', async () => {
   const fillResult: FillRunResult = {
     preview: makePreview(),
     filledCount: 1,
@@ -425,6 +450,7 @@ test('BackgroundRequestHandler keeps non-memoQ Fill on default scan limits', asy
   const harness = createHarness({
     state: makeRuntimeState({
       translationEntries: [ENTRY],
+      editorPlatform: 'gientrans',
       previewResult: makePreview()
     }),
     tab: {
