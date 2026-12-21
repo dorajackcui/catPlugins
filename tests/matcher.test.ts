@@ -514,6 +514,27 @@ test('buildPreview keeps non-empty GientTrans targets ready for overwrite', () =
   assert.equal(preview.items[0]?.translation, 'Bonjour');
 });
 
+test('a missing source cannot borrow a translation by dropping markers or folding whitespace', () => {
+  for (const [excel, source] of [
+    ['等级：{0}', '等级：'], ['等级：', '等级：{0}'], ['等级：{0}', '等级：{1}'],
+    ['{0}等级：', '等级：{0}'], ['等级：{0}{0}', '等级：{0}'],
+    ['等级：\\n', '等级：'], ['等级：', '等级：\\n'],
+    ['A B', 'A\nB'], ['A\nB', 'A\tB'], ['A\tB', 'A B'], ['A\nB', 'A\n\nB'],
+    ['<size=38>等级</size>', '等级'], ['等级', '❮size=38❯等级❮/size❯']
+  ]) {
+    const entry = { rowIndex: 2, sourceRaw: excel, sourceNormalized: normalizeText(excel), targetRaw: 'Wrong', occurrenceIndex: 1 };
+    for (const platform of ['gientrans', 'memoq', 'generic', 'phrase'] as const) {
+      const segment: PageSegment = {
+        platform, domId: '118', rowNumber: '118', sourceRaw: source, sourceNormalized: normalizeText(source),
+        occurrenceIndex: 1, targetRaw: '', isEmptyTarget: true, placeholderTokens: []
+      };
+      const item = buildPreview([entry], [segment]).items[0];
+      assert.equal(item.status, 'unmatched', [platform, excel, source].join(' / '));
+      assert.equal(item.translation, undefined);
+    }
+  }
+});
+
 test('buildPreview matches GientTrans source with default tag tokens against plain Excel source', () => {
   const preview = buildPreview(
     [

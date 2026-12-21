@@ -1,4 +1,4 @@
-import { normalizeText } from '../shared/utils.ts';
+import { sourceTextKey } from '../shared/utils.ts';
 
 export const EXCEL_MARKUP_PATTERN =
   /\{[^{}<>]+\}|<\/>|<\/?[\p{L}_:][^<>]*>|\r\n|[\r\n]/gu;
@@ -24,7 +24,7 @@ export interface MemoqTagSpan {
 export function resolveExcelMarkerPattern(memoqSource: string, excelSource: string, learnDelimiters = false): RegExp | null {
   // An editor export already carries native marker IDs and kinds. It can
   // describe just one side of a formatting pair split across segments.
-  if (normalizeText(excelSource) === normalizeText(memoqSource)) {
+  if (sourceTextKey(excelSource) === sourceTextKey(memoqSource)) {
     return MEMOQ_MARKER_PATTERN;
   }
   const memoqSkeleton = buildSkeleton(memoqSource, MEMOQ_MARKER_PATTERN);
@@ -37,7 +37,7 @@ export function resolveExcelMarkerPattern(memoqSource: string, excelSource: stri
 }
 
 function buildSkeleton(value: string, pattern: RegExp): string {
-  return normalizeText(
+  return sourceTextKey(
     value.replace(pattern, SKELETON_TOKEN)
   );
 }

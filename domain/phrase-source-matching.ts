@@ -1,6 +1,6 @@
 import type { PageSegment, TranslationEntry } from '../shared/translation-types.ts';
-import { normalizeText } from '../shared/utils.ts';
-import { normalizePhraseTextWithLineBreaks, phraseSourceWithLineBreaks } from './phrase-line-breaks.ts';
+import { sourceTextKey } from '../shared/utils.ts';
+import { isLiteralPhraseLineBreak, phraseSourceWithLineBreaks } from './phrase-line-breaks.ts';
 
 type EntryIndex = Map<string, TranslationEntry | null>;
 
@@ -10,27 +10,27 @@ export class PhraseSourceLookup {
 
   constructor(entries: readonly TranslationEntry[]) {
     for (const entry of entries) {
+      const source = sourceTextKey(entry.sourceRaw);
       if (entry.rowNumber) {
-        add(this.numbered, rowKey(entry.rowNumber, entry.sourceNormalized), entry);
+        add(this.numbered, rowKey(entry.rowNumber, source), entry);
       } else {
-        add(this.original, entry.sourceNormalized, entry);
+        add(this.original, source, entry);
       }
     }
   }
 
   find(segment: PageSegment): TranslationEntry | null | undefined {
-    const { rowNumber, sourceNormalized, sourceRaw, phraseSourceMarkers } = segment;
-    const withLineBreaks = phraseSourceWithLineBreaks(sourceRaw, phraseSourceMarkers);
-    const projected = withLineBreaks === sourceRaw ? undefined : normalizePhraseTextWithLineBreaks(withLineBreaks);
+    const { rowNumber, sourceRaw, phraseSourceMarkers } = segment;
+    const literal = phraseSourceMarkers?.filter(marker => isLiteralPhraseLineBreak(marker.label));
+    const exactSource = sourceTextKey(literal?.length ? phraseSourceWithLineBreaks(sourceRaw, literal) : sourceRaw);
+    const projected = phraseSourceMarkers?.length
+      ? sourceTextKey(phraseSourceWithLineBreaks(sourceRaw, phraseSourceMarkers))
+      : exactSource;
     const find = (index: EntryIndex, row?: string) => {
       const key = (source: string) => row ? rowKey(row, source) : source;
-      const exact = index.get(key(sourceNormalized));
-      if (exact !== undefined || projected === undefined) return exact;
-
-      const candidate = index.get(key(normalizeText(projected)));
-      if (candidate === null || candidate && normalizePhraseTextWithLineBreaks(candidate.sourceRaw) === projected) {
-        return candidate;
-      }
+      const exact = index.get(key(exactSource));
+      if (exact !== undefined || projected === exactSource) return exact;
+      return index.get(key(projected));
     };
     const numbered = rowNumber ? find(this.numbered, rowNumber) : undefined;
     return numbered === undefined ? find(this.original) : numbered;

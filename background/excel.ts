@@ -6,7 +6,7 @@ import type {
   PhraseExportedTarget,
   TranslationEntry
 } from '../shared/translation-types.ts';
-import { normalizeText, toText } from '../shared/utils.ts';
+import { normalizeText, sourceTextKey, toText } from '../shared/utils.ts';
 
 interface IndexedRow {
   rowNumber: number;
@@ -140,7 +140,8 @@ export function parseExcelBuffer(
   const readCellText = numberedExport ? toText : toRawCellText;
 
   dataRows.forEach(({ rowNumber: excelRowIndex, values }) => {
-    const sourceRaw = readCellText(values[sourceIndex]);
+    const sourceCell = toText(values[sourceIndex]);
+    const sourceRaw = numberedExport ? sourceCell : sourceCell.replace(/^ +| +$/g, '');
     const targetCell = toText(values[targetIndex]);
     const targetRaw = readCellText(targetCell);
     const phraseTargetRaw = targetCell.replace(/^[\t ]+|[\t ]+$/g, '');
@@ -158,8 +159,9 @@ export function parseExcelBuffer(
       return;
     }
 
-    const computedOccurrence = (occurrences.get(sourceNormalized) ?? 0) + 1;
-    occurrences.set(sourceNormalized, computedOccurrence);
+    const key = sourceTextKey(sourceRaw);
+    const computedOccurrence = (occurrences.get(key) ?? 0) + 1;
+    occurrences.set(key, computedOccurrence);
     const exportedOccurrence =
       occurrenceIndexIndex >= 0
         ? normalizeOccurrenceIndex(values[occurrenceIndexIndex])

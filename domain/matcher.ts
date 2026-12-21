@@ -9,7 +9,6 @@ import type {
 } from '../shared/translation-types.ts';
 import {
   normalizeGientTransEditorMarkup,
-  normalizeGientTransInlineMarkup,
   stripGientTransInlineMarkup
 } from './gientrans-markup.ts';
 import {
@@ -19,7 +18,7 @@ import {
 import { prepareMemoqTranslation, type MemoqMarkerFillPlan } from './memoq-marker-fill.ts';
 import { preparePhraseTranslation, type PhraseMarkerFillPlan } from './phrase-marker-fill.ts';
 import { PhraseSourceLookup, phraseTargetText } from './phrase-source-matching.ts';
-import { normalizeText } from '../shared/utils.ts';
+import { sourceTextKey } from '../shared/utils.ts';
 
 interface TranslationLookup {
   byKey: Map<string, TranslationEntry>;
@@ -36,7 +35,7 @@ function buildRowNumberMatchKey(rowNumber: string): string {
 }
 
 function gientransSourceKey(source: string, occurrence: number): string {
-  return `gientrans:${buildMatchKey(normalizeText(normalizeGientTransEditorMarkup(source)), occurrence)}`;
+  return `gientrans:${buildMatchKey(sourceTextKey(normalizeGientTransEditorMarkup(source)), occurrence)}`;
 }
 
 export function createEntryLookup(
@@ -49,16 +48,13 @@ export function createEntryLookup(
       byKey.set(buildRowNumberMatchKey(entry.rowNumber), entry);
     }
 
-    addSourceLookupEntry(byKey, entry, entry.sourceNormalized);
-
-    const canonicalGientTransSource = normalizeText(
-      normalizeGientTransInlineMarkup(entry.sourceRaw)
-    );
-    addSourceLookupEntry(byKey, entry, canonicalGientTransSource);
+    // A stripped alias would let "Level:{0}" claim the key for "Level:".
+    const source = sourceTextKey(entry.sourceRaw);
+    if (!source) continue;
+    const exactKey = buildMatchKey(source, entry.occurrenceIndex);
+    if (!byKey.has(exactKey)) byKey.set(exactKey, entry);
     const editorKey = gientransSourceKey(entry.sourceRaw, entry.occurrenceIndex);
     if (!byKey.has(editorKey)) byKey.set(editorKey, entry);
-
-    addSourceLookupEntry(byKey, entry, stripGientTransInlineMarkup(entry.sourceRaw));
   }
 
   return {
@@ -123,9 +119,8 @@ function findEntryBySource(
   { byKey, memoqFallback }: TranslationLookup,
   segment: PageSegment
 ): TranslationEntry | undefined {
-  const exactEntry = byKey.get(
-    buildMatchKey(segment.sourceNormalized, segment.occurrenceIndex)
-  );
+  const source = sourceTextKey(segment.sourceRaw);
+  const exactEntry = byKey.get(buildMatchKey(source, segment.occurrenceIndex));
   if (exactEntry && (segment.platform !== 'memoq' || !exactEntry.matchMemoqRowOnly)) {
     return exactEntry;
   }
@@ -155,14 +150,13 @@ function findEntryBySource(
     return canonicalEntry;
   }
 
-  const sourceWithoutGientTransTags = stripGientTransInlineMarkup(segment.sourceRaw);
-  if (!sourceWithoutGientTransTags) {
-    return undefined;
-  }
-
-  return byKey.get(
-    buildMatchKey(sourceWithoutGientTransTags, segment.occurrenceIndex)
-  );
+  // Legacy sheets can carry the editor's formatting tags only in the target.
+  const plain = stripGientTransInlineMarkup(segment.sourceRaw);
+  if (!plain || plain === source) return undefined;
+  const candidate = byKey.get(buildMatchKey(plain, segment.occurrenceIndex));
+  return candidate && placeholdersMatch(segment.sourceRaw, candidate.targetRaw, 'gientrans', segment.placeholderTokens)
+    ? candidate
+    : undefined;
 }
 
 function memoqSourcesMatch(
@@ -170,27 +164,9 @@ function memoqSourcesMatch(
   segment: PageSegment
 ): boolean {
   if (entry.matchMemoqRowOnly && hasMemoqInlineTagMarkup(entry.sourceRaw)) {
-    return entry.sourceNormalized === segment.sourceNormalized;
+    return sourceTextKey(entry.sourceRaw) === sourceTextKey(segment.sourceRaw);
   }
-  return (
-    normalizeText(entry.sourceNormalized) === normalizeText(segment.sourceNormalized) ||
-    memoqProtectedSourceMatchesExcelSource(segment.sourceRaw, entry.sourceRaw)
-  );
-}
-
-function addSourceLookupEntry(
-  lookup: Map<string, TranslationEntry>,
-  entry: TranslationEntry,
-  sourceNormalized: string
-): void {
-  if (!sourceNormalized) {
-    return;
-  }
-
-  const key = buildMatchKey(sourceNormalized, entry.occurrenceIndex);
-  if (!lookup.has(key)) {
-    lookup.set(key, entry);
-  }
+  return memoqProtectedSourceMatchesExcelSource(segment.sourceRaw, entry.sourceRaw);
 }
 
 export function summarizePreview(items: PreviewItem[]): PreviewResult {

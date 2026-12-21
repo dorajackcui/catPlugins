@@ -1,4 +1,5 @@
 import type { RuntimeSegment, ScrollContext } from './types.ts';
+import { sourceTextKey } from '../shared/utils.ts';
 import {
   hasRepeatedSyntheticSignature,
   isRecentSyntheticDuplicate,
@@ -195,9 +196,9 @@ export class SegmentScanner {
           }
 
           seenIds.add(segment.domId);
-          const nextOccurrence =
-            (occurrenceCounter.get(segment.sourceNormalized) ?? 0) + 1;
-          occurrenceCounter.set(segment.sourceNormalized, nextOccurrence);
+          const sourceKey = sourceTextKey(segment.sourceRaw);
+          const nextOccurrence = (occurrenceCounter.get(sourceKey) ?? 0) + 1;
+          occurrenceCounter.set(sourceKey, nextOccurrence);
           segment.occurrenceIndex = nextOccurrence;
           segments.push(segment);
 

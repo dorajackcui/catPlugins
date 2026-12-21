@@ -1,9 +1,7 @@
-import { normalizeText } from '../shared/utils.ts';
+import { sourceTextKey } from '../shared/utils.ts';
 
 const GIENTRANS_DEFAULT_TAG_TOKEN_PATTERN = /❮[^❮❯]+❯/g;
 const GIENTRANS_DEFAULT_TAG_TOKEN_AT_PATTERN = /❮[^❮❯]+❯/y;
-const GIENTRANS_BRACE_TAG_TOKEN_PATTERN = /\{\d+\}/g;
-const GIENTRANS_NEWLINE_TAG_TOKEN_PATTERN = /\\n/g;
 const GIENTRANS_XML_OPEN_TAG_PATTERN = /^<([A-Za-z][\w-]*)(=[^<>]+)>$/;
 const GIENTRANS_XML_CLOSE_TAG_PATTERN = /^<\/([A-Za-z][\w-]*)>$/;
 const GIENTRANS_KNOWN_XML_TAG_NAMES = new Set(['color', 'size']);
@@ -67,11 +65,8 @@ export function normalizeGientTransInlineMarkup(
 }
 
 export function stripGientTransInlineMarkup(value: string): string {
-  return normalizeText(
-    normalizeGientTransInlineMarkup(value)
-      .replace(GIENTRANS_DEFAULT_TAG_TOKEN_PATTERN, '')
-      .replace(GIENTRANS_BRACE_TAG_TOKEN_PATTERN, '')
-      .replace(GIENTRANS_NEWLINE_TAG_TOKEN_PATTERN, '')
+  return sourceTextKey(
+    normalizeGientTransInlineMarkup(value).replace(GIENTRANS_DEFAULT_TAG_TOKEN_PATTERN, '')
   );
 }
 

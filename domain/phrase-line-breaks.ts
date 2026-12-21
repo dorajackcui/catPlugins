@@ -33,10 +33,12 @@ export function phraseSourceWithLineBreaks(
   for (const marker of markers) {
     if (!isPhraseLineBreakMarker(marker)) continue;
     if (marker.offset < offset || !source.startsWith(marker.label, marker.offset)) return source;
-    text += source.slice(offset, marker.offset) + '\n';
+    // Normalize each gap independently. A chip ending in CR next to a plain
+    // LF (or the reverse) represents two breaks, even at adjacent offsets.
+    text += normalizePhraseLineEndings(source.slice(offset, marker.offset)) + '\n';
     offset = marker.offset + marker.label.length;
   }
-  return text + source.slice(offset);
+  return text + normalizePhraseLineEndings(source.slice(offset));
 }
 
 /** Read text between native marker spans while keeping offsets in the original string. */

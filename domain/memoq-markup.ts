@@ -1,4 +1,4 @@
-import { normalizeText } from '../shared/utils.ts';
+import { sourceTextKey } from '../shared/utils.ts';
 import { MEMOQ_MARKER_PATTERN, resolveExcelMarkerPattern } from './memoq-file-tags.ts';
 
 const MAX_PROTECTED_TEXT_LENGTH_PER_TAG = 256;
@@ -21,8 +21,8 @@ export function memoqProtectedSourceMatchesExcelSource(
   memoqSource: string,
   excelSource: string
 ): boolean {
-  const normalizedMemoqSource = normalizeText(memoqSource);
-  const normalizedExcelSource = normalizeText(excelSource);
+  const normalizedMemoqSource = sourceTextKey(memoqSource);
+  const normalizedExcelSource = sourceTextKey(excelSource);
 
   if (normalizedMemoqSource === normalizedExcelSource) {
     return true;
@@ -39,8 +39,7 @@ export function memoqProtectedSourceMatchesExcelSource(
     return false;
   }
 
-  // A real line break next to spaces disappears under normalizeText. Compare
-  // protected skeletons first so that gap still has its own marker position.
+  // Check protected gaps before trimming spaces around literal line breaks.
   if (resolveExcelMarkerPattern(memoqSource, excelSource)) {
     return true;
   }

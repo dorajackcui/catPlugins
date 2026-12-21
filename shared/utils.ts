@@ -2,6 +2,11 @@ export function normalizeText(value: string): string {
   return value.trim().replace(/\s+/g, ' ');
 }
 
+/** A source key keeps line boundaries, tabs and internal spacing, including inside tag values. */
+export function sourceTextKey(value: string): string {
+  return value.replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ').replace(/^ +| +$/gm, '');
+}
+
 // U+00A0 no-break space, U+202F narrow no-break space (French punctuation spacing).
 const NO_BREAK_SPACE_CHARS = String.fromCharCode(0x00a0, 0x202f);
 const NO_BREAK_SPACE_PATTERN = new RegExp(`[${NO_BREAK_SPACE_CHARS}]`);

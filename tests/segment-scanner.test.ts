@@ -163,6 +163,14 @@ test('SegmentScanner scans from the top, assigns occurrences, and restores scrol
   assert.equal(harness.scrollContext.getTop(), 50);
 });
 
+test('SegmentScanner counts occurrences separately for single-line and multiline sources', async () => {
+  const page = ['A B', 'A\nB', 'A\r\nB', 'A B'].map((sourceRaw, i) => ({
+    ...makeSegment(String(i), 'A B'), sourceRaw
+  }));
+  const { scanner } = createHarness({ snapshots: [page] });
+  assert.deepEqual((await scanner.collect()).map(row => row.occurrenceIndex), [1, 1, 2, 2]);
+});
+
 test('SegmentScanner rescans the current snapshot before scrolling', async () => {
   const first = makeSegment('a');
   const second = makeSegment('b');

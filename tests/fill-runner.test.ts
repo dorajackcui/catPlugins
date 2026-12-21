@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { utils as xlsxUtils, write } from 'xlsx';
+
+import { parseExcelBuffer } from '../background/excel.ts';
 import type { RuntimeSegment } from '../content/dom.ts';
 import {
   FillRunner,
@@ -10,6 +13,7 @@ import {
   type FillRunnerScanner
 } from '../content/fill-runner.ts';
 import type { MemoqFillExecutionContext } from '../platforms/runtime.ts';
+import { normalizeText } from '../shared/utils.ts';
 import type {
   FillOutcome,
   TranslationEntry
@@ -155,6 +159,50 @@ function createHarness(options: {
     getScannerOptions: () => scannerOptions
   };
 }
+
+test('GientTrans fills rows 98 and 118 from distinct Excel sources with and without {0}', async () => {
+  const tagged = ['绘影集等级：{0}', '', '絵装集レベル：{0}'];
+  const plain = ['绘影集等级：', '', '絵装集レベル：'];
+  for (const rows of [[tagged, plain], [plain, tagged]]) {
+    const workbook = xlsxUtils.book_new();
+    xlsxUtils.book_append_sheet(workbook, xlsxUtils.aoa_to_sheet([
+      ['source', 'msgstr EN', 'Target'], ...rows
+    ]), 'Sheet1');
+    const { entries } = parseExcelBuffer(write(workbook, { bookType: 'xlsx', type: 'array' }), 'levels.xlsx');
+    for (const validatePlaceholders of [false, true]) {
+      const { runner, fillCalls } = createHarness({ segments: [
+        { ...makeSegment('gientrans', '98', tagged[0]), rowNumber: '98', placeholderTokens: ['{0}'] },
+        { ...makeSegment('gientrans', '118', plain[0], tagged[2]), rowNumber: '118' }
+      ] });
+      const result = await runner.run('levels', entries, { autoStopAfterFilledCount: null, validatePlaceholders }, 2);
+      assert.deepEqual(fillCalls.map(({ domId, value }) => [domId, value]), [
+        ['98', '絵装集レベル：{0}'],
+        ['118', '絵装集レベル：']
+      ]);
+      assert.deepEqual(result.preview.items.map(item => item.excelRowIndex),
+        [rows.indexOf(tagged) + 2, rows.indexOf(plain) + 2]);
+    }
+  }
+});
+
+test('Fill distinguishes spaces, line breaks and tabs regardless of Excel order', async () => {
+  const rows = [['A B', 'space'], ['A\nB', 'break'], ['A\n\nB', 'two breaks'],
+    ['A\tB', 'tab'], ['\nA B', 'leading break'], ['A B\t', 'trailing tab']];
+  const workbook = xlsxUtils.book_new();
+  xlsxUtils.book_append_sheet(workbook, xlsxUtils.aoa_to_sheet([
+    ['source', 'target'], ...[...rows].reverse()
+  ]), 'Sheet1');
+  const { entries } = parseExcelBuffer(write(workbook, { bookType: 'xlsx', type: 'array' }), 'spacing.xlsx');
+  for (const platform of ['gientrans', 'memoq', 'phrase'] as const) {
+    const segments = rows.map(([source], i) => ({
+      ...makeSegment(platform, String(i), source.replaceAll('\n', '\r\n')),
+      sourceNormalized: normalizeText(source)
+    }));
+    const { runner, fillCalls } = createHarness({ segments, memoqActive: platform === 'memoq' });
+    await runner.run('spacing', entries, { autoStopAfterFilledCount: null, validatePlaceholders: false }, null);
+    assert.deepEqual(fillCalls.map(call => call.value), rows.map(row => row[1]), platform);
+  }
+});
 
 test('FillRunner preserves memoQ preparation, platform routing, and fill timing', async () => {
   const segments = [
